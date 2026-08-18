@@ -325,9 +325,14 @@ class Migration extends BaseMigration
     }
 
     /**
-     * TODO: add ensure flag checks as in generatePrivileges() ?
-     *
      * Creates rule by given parameters
+     *
+     * ensure flags are handled as in generatePrivileges(), but with default self::PRESENT
+     * to stay backward compatible:
+     * - MUST_EXIST: rule must exist, existing rule is never created or updated
+     * - NEW: rule may not exist yet
+     * - PRESENT (default): rule will be created if not exists, updated only if 'replace' is set
+     * - ABSENT: not supported, rules are never removed by these migrations
      *
      * @param array $rule_data
      * @return \yii\rbac\Rule|null
@@ -349,8 +354,30 @@ class Migration extends BaseMigration
             $rule_data['replace'] = true;
         }
 
+        $ensure = $rule_data['ensure'] ?? self::PRESENT;
+
         echo "Process Rule: '$name'" . PHP_EOL;
-        if ($this->authManager->getRule($name) === null) {
+
+        if ($ensure === self::ABSENT) {
+            throw new InvalidArgumentException("Rule '$name' has ABSENT flag which is not supported for rules. Rules are never removed by these migrations.");
+        }
+
+        $current = $this->authManager->getRule($name);
+
+        // must rule exists already?
+        if ($ensure === self::MUST_EXIST) {
+            if ($current === null) {
+                throw new \yii\base\Exception("Rule '$name' not found but has MUST_EXIST flag.");
+            }
+            echo "Found Rule: '$name'" . PHP_EOL;
+            return $current;
+        }
+        // rule should NOT exists already?
+        if ($ensure === self::NEW && $current !== null) {
+            throw new \yii\base\Exception("Rule '$name' exists but has NEW flag.");
+        }
+
+        if ($current === null) {
             echo "Creating Rule: $name" . PHP_EOL;
             $result = $this->authManager->add($this->getRuleInstance($name, $class));
             if (!$result) {
