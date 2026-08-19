@@ -298,7 +298,8 @@ class Migration extends BaseMigration
                     $privilege->description = $item['description'];
                 }
                 if (!empty($item['rule'])) {
-                    $privilege->ruleName = $this->createRule($item['rule'])->name;
+                    $rule = $this->createRule($item['rule']);
+                    $privilege->ruleName = $rule ? $rule->name : null;
                 }
                 echo "Updating $type_name: '$name'..." . PHP_EOL;
                 if (!$this->authManager->update($name, $privilege)) {
@@ -312,7 +313,8 @@ class Migration extends BaseMigration
                 $privilege->description = $item['description'];
             }
             if (!empty($item['rule'])) {
-                $privilege->ruleName = $this->createRule($item['rule'])->name;
+                $rule = $this->createRule($item['rule']);
+                $privilege->ruleName = $rule ? $rule->name : null;
             }
             echo "Creating $type_name: '$name'..." . PHP_EOL;
             if (!$this->authManager->add($privilege)) {
@@ -332,7 +334,7 @@ class Migration extends BaseMigration
      * - MUST_EXIST: rule must exist, existing rule is never created or updated
      * - NEW: rule may not exist yet
      * - PRESENT (default): rule will be created if not exists, updated only if 'replace' is set
-     * - ABSENT: not supported, rules are never removed by these migrations
+     * - ABSENT: rule will be removed if exists, items referencing it end up without a rule
      *
      * @param array $rule_data
      * @return \yii\rbac\Rule|null
@@ -358,11 +360,21 @@ class Migration extends BaseMigration
 
         echo "Process Rule: '$name'" . PHP_EOL;
 
-        if ($ensure === self::ABSENT) {
-            throw new InvalidArgumentException("Rule '$name' has ABSENT flag which is not supported for rules. Rules are never removed by these migrations.");
-        }
-
         $current = $this->authManager->getRule($name);
+
+        // should rule be deleted?
+        if ($ensure === self::ABSENT) {
+            if ($current === null) {
+                echo "Rule '$name' does not exists" . PHP_EOL;
+                return null;
+            }
+            echo "Removing Rule: '$name'..." . PHP_EOL;
+            if (!$this->authManager->remove($current)) {
+                throw new \Exception("Can not remove rule '$name'");
+            }
+            echo "Removed Rule '$name'" . PHP_EOL;
+            return null;
+        }
 
         // must rule exists already?
         if ($ensure === self::MUST_EXIST) {
@@ -403,9 +415,10 @@ class Migration extends BaseMigration
      */
     private function getRuleInstance($name, $class)
     {
-        $rule = new $class([
-                              'name' => $name,
-                          ]);
+        $rule = Yii::createObject([
+                                      'class' => $class,
+                                      'name' => $name,
+                                  ]);
         if (!$rule instanceof Rule) {
             throw new InvalidArgumentException('Rule class must be of Type ' . Rule::class);
         }

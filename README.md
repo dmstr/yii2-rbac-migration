@@ -116,7 +116,7 @@ defined params are merged per item.
 | self::MUST_EXIST | rule must exist, error if not. Existing rule is never created or updated, even if `replace` is set                          |
 | self::NEW | new rule will be created, error if already exists                                                                                   |
 | self::PRESENT | (default) rule will be created with the given class property if not exists. if rule already exists and `replace` is set to `true`, rule will be updated, otherwise existing rule will be used |
-| self::ABSENT | not supported for rules, error. Rules are never removed by these migrations                                                       |
+| self::ABSENT | if rule exists it will be removed, items referencing the rule end up without a rule. Handle with care!                            |
 
 - items updated via `replace` keep their currently assigned rule if no `rule` param is defined at the item.
 
