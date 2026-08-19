@@ -109,8 +109,16 @@ defined params are merged per item.
 ### hints for rules
 
 - if defined rules are assigned to item "by name".
-- if not exists it will be created with the given class property.
-- if rule with given name already exists and `replace` is set to `true`, rule will be updated, otherwise existing rule will be used. 
+- rules support the `ensure` param like items, but with default `self::PRESENT` to stay backward compatible:
+
+| flag | desc                                                                                                                                     |
+| -----|------------------------------------------------------------------------------------------------------------------------------------------|
+| self::MUST_EXIST | rule must exist, error if not. Existing rule is never created or updated, even if `replace` is set                          |
+| self::NEW | new rule will be created, error if already exists                                                                                   |
+| self::PRESENT | (default) rule will be created with the given class property if not exists. if rule already exists and `replace` is set to `true`, rule will be updated, otherwise existing rule will be used |
+| self::ABSENT | if rule exists it will be removed, items referencing the rule end up without a rule. Handle with care!                            |
+
+- items updated via `replace` keep their currently assigned rule if no `rule` param is defined at the item.
 
 ### deprecated item params
 
