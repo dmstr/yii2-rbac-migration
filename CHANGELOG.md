@@ -6,7 +6,8 @@
   - MUST_EXIST: error if rule not exists, existing rule is never created or updated
   - NEW: error if rule already exists
   - PRESENT: default for rules, behaves as before
-  - ABSENT: rule will be removed, items referencing the rule end up without a rule
+  - ABSENT: rule will be removed, but only if no other item still references it
+- refuse to remove a rule which is still attached to other items, as those items would lose their rule and be granted unconditionally, see README.md
 - use Yii::createObject() to create rule instances so the DI container can be used for rules
 
 # 2.0.0

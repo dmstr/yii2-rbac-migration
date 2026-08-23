@@ -298,7 +298,7 @@ class Migration extends BaseMigration
                     $privilege->description = $item['description'];
                 }
                 if (!empty($item['rule'])) {
-                    $rule = $this->createRule($item['rule']);
+                    $rule = $this->createRule($item['rule'], $name);
                     $privilege->ruleName = $rule ? $rule->name : null;
                 }
                 echo "Updating $type_name: '$name'..." . PHP_EOL;
@@ -313,7 +313,7 @@ class Migration extends BaseMigration
                 $privilege->description = $item['description'];
             }
             if (!empty($item['rule'])) {
-                $rule = $this->createRule($item['rule']);
+                $rule = $this->createRule($item['rule'], $name);
                 $privilege->ruleName = $rule ? $rule->name : null;
             }
             echo "Creating $type_name: '$name'..." . PHP_EOL;
@@ -334,13 +334,15 @@ class Migration extends BaseMigration
      * - MUST_EXIST: rule must exist, existing rule is never created or updated
      * - NEW: rule may not exist yet
      * - PRESENT (default): rule will be created if not exists, updated only if 'replace' is set
-     * - ABSENT: rule will be removed if exists, items referencing it end up without a rule
+     * - ABSENT: rule will be removed if exists, but only if no other item still references it
      *
      * @param array $rule_data
+     * @param string|null $declaring_item_name name of the item this rule is defined at, it is
+     *                                         allowed to reference the rule on removal
      * @return \yii\rbac\Rule|null
      * @throws \Exception
      */
-    private function createRule($rule_data)
+    private function createRule($rule_data, $declaring_item_name = null)
     {
 
         // if only name than set param MUST_EXIST?
@@ -368,6 +370,19 @@ class Migration extends BaseMigration
                 echo "Rule '$name' does not exists" . PHP_EOL;
                 return null;
             }
+
+            // Removing a rule fails "open": referencing items are kept, but without a rule, so they
+            // are granted unconditionally afterwards. As authManager::remove() clears these
+            // references silently - even for items which are not part of this migration - only rules
+            // which are not attached to any other item are removed.
+            $attached = $this->getItemNamesWithRule($name, $declaring_item_name);
+            if ($attached) {
+                throw new \yii\base\Exception(
+                    "Rule '$name' cannot be removed, it is still attached to: " . implode(', ', $attached) . '. '
+                    . 'These items would end up without a rule and therefore be granted unconditionally.'
+                );
+            }
+
             echo "Removing Rule: '$name'..." . PHP_EOL;
             if (!$this->authManager->remove($current)) {
                 throw new \Exception("Can not remove rule '$name'");
@@ -402,6 +417,30 @@ class Migration extends BaseMigration
             echo "Rule '$name' already exists" . PHP_EOL;
         }
         return $this->authManager->getRule($name);
+    }
+
+    /**
+     * collect names of all auth items which reference the given rule
+     *
+     * @see createRule() for the reason why removing an attached rule is refused
+     *
+     * @param string $rule_name
+     * @param string|null $except_item_name item which should not be reported, usually the item the
+     *                                      rule is defined at
+     *
+     * @return string[] names of the referencing items
+     */
+    private function getItemNamesWithRule($rule_name, $except_item_name = null)
+    {
+        $names = [];
+        foreach ([$this->authManager->getRoles(), $this->authManager->getPermissions()] as $items) {
+            foreach ($items as $item) {
+                if ($item->ruleName === $rule_name && $item->name !== $except_item_name) {
+                    $names[] = $item->name;
+                }
+            }
+        }
+        return $names;
     }
 
     /**

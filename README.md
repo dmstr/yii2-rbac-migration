@@ -116,9 +116,17 @@ defined params are merged per item.
 | self::MUST_EXIST | rule must exist, error if not. Existing rule is never created or updated, even if `replace` is set                          |
 | self::NEW | new rule will be created, error if already exists                                                                                   |
 | self::PRESENT | (default) rule will be created with the given class property if not exists. if rule already exists and `replace` is set to `true`, rule will be updated, otherwise existing rule will be used |
-| self::ABSENT | if rule exists it will be removed, items referencing the rule end up without a rule. Handle with care!                            |
+| self::ABSENT | if rule exists it will be removed, but only if no other item still references it, see below |
 
 - items updated via `replace` keep their currently assigned rule if no `rule` param is defined at the item.
+
+### hints for `self::ABSENT` on rules
+
+Removing a rule fails "open": the referencing items are not removed, they just lose their rule and are therefore granted unconditionally afterwards. As rule guarded items are often children of a role which is assigned to all authenticated users, this can silently open up such an item for everyone. On top of that `authManager::remove()` clears the rule reference of **all** items pointing at the rule, including items which are not part of the migration at all.
+
+Therefore a rule is only removed if no **other** item references it. If there are any, the migration fails and reports their names. The item the rule is defined at may lose its rule, because that is explicit in the migration and can be reviewed there.
+
+As a consequence a rule which is still attached elsewhere cannot be removed with these migrations. Remove or update the referencing items first, or - if you really know what you are doing - call `$this->authManager->remove($rule)` directly in your migration.
 
 ### deprecated item params
 
